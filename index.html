@@ -1,0 +1,535 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hệ thống Giám sát 167 Điểm IT</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Font Awesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Leaflet CSS for Map -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <!-- Leaflet JS -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+    <style>
+        /* Custom scrollbar */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #f1f1f1; }
+        ::-webkit-scrollbar-thumb { background: #888; border-radius: 3px; }
+        ::-webkit-scrollbar-thumb:hover { background: #555; }
+        
+        .tab-content { display: none; }
+        .tab-content.active { display: block; }
+        
+        #toast {
+            visibility: hidden;
+            min-width: 250px;
+            background-color: #333;
+            color: #fff;
+            text-align: center;
+            border-radius: 6px;
+            padding: 16px;
+            position: fixed;
+            z-index: 9999;
+            right: 30px;
+            bottom: 30px;
+            font-size: 15px;
+            opacity: 0;
+            transition: opacity 0.3s, visibility 0.3s;
+        }
+        #toast.show {
+            visibility: visible;
+            opacity: 1;
+        }
+    </style>
+</head>
+<body class="bg-gray-100 font-sans h-screen flex overflow-hidden">
+
+    <!-- Sidebar -->
+    <aside class="w-64 bg-slate-800 text-white flex flex-col h-full shadow-lg z-20">
+        <div class="p-6 border-b border-slate-700">
+            <h1 class="text-xl font-bold flex items-center gap-2">
+                <i class="fa-solid fa-satellite-dish text-blue-400"></i>
+                IT Deployment
+            </h1>
+            
+        </div>
+        
+        <nav class="flex-1 p-4 space-y-2">
+            <button onclick="switchTab('dashboard')" id="btn-dashboard" class="w-full flex items-center gap-3 px-4 py-3 rounded-lg text-left bg-blue-600 text-white transition-colors">
+                <i class="fa-solid fa-chart-pie w-5 text-center"></i> Tổng quan
+            </button>
+            <button onclick="switchTab('map')" id="btn-map" class="w-full flex items-center gap-3 px-4 py-3 rounded-lg text-left text-slate-300 hover:bg-slate-700 transition-colors">
+                <i class="fa-solid fa-map-location-dot w-5 text-center"></i> Bản đồ
+            </button>
+            <button onclick="switchTab('form')" id="btn-form" class="w-full flex items-center gap-3 px-4 py-3 rounded-lg text-left text-slate-300 hover:bg-slate-700 transition-colors">
+                <i class="fa-solid fa-clipboard-check w-5 text-center"></i> Cập nhật
+            </button>
+            <button onclick="switchTab('inventory')" id="btn-inventory" class="w-full flex items-center gap-3 px-4 py-3 rounded-lg text-left text-slate-300 hover:bg-slate-700 transition-colors">
+                <i class="fa-solid fa-box-archive w-5 text-center"></i> Kho thiết bị
+            </button>
+        </nav>
+
+        <div class="p-4 border-t border-slate-700 text-xs text-slate-400">
+            <p id="current-time"></p>
+        </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="flex-1 h-full overflow-y-auto bg-slate-50 relative">
+        
+        <!-- Header -->
+        <header class="bg-white shadow-sm px-8 py-4 sticky top-0 z-10 flex justify-between items-center">
+            <h2 id="page-title" class="text-2xl font-bold text-slate-800">Báo cáo Tiến độ Tổng thể</h2>
+            <div class="flex items-center gap-3">
+                <span class="bg-blue-100 text-blue-800 text-xs font-semibold px-2.5 py-0.5 rounded border border-blue-400">Live Data</span>
+                <div class="w-8 h-8 rounded-full bg-slate-300 flex items-center justify-center text-slate-600">
+                    <i class="fa-solid fa-user"></i>
+                </div>
+            </div>
+        </header>
+
+        <div class="p-8">
+            
+            <!-- MODULE 1: DASHBOARD -->
+            <div id="dashboard" class="tab-content active space-y-6">
+                <!-- Metrics -->
+                <div class="grid grid-cols-1 md:grid-cols-4 gap-6">
+                    <div class="bg-white rounded-xl shadow-sm p-6 border border-slate-100">
+                        <p class="text-sm text-slate-500 font-medium">Tổng số điểm</p>
+                        <h3 class="text-3xl font-bold text-slate-800 mt-2">167</h3>
+                    </div>
+                    <div class="bg-white rounded-xl shadow-sm p-6 border border-slate-100 border-l-4 border-l-green-500">
+                        <p class="text-sm text-slate-500 font-medium">Đã hoàn thành</p>
+                        <div class="flex items-end gap-2 mt-2">
+                            <h3 id="metric-done" class="text-3xl font-bold text-slate-800">0</h3>
+                            <span id="metric-percent" class="text-sm text-green-500 font-bold mb-1">0%</span>
+                        </div>
+                    </div>
+                    <div class="bg-white rounded-xl shadow-sm p-6 border border-slate-100 border-l-4 border-l-yellow-400">
+                        <p class="text-sm text-slate-500 font-medium">Đang lắp đặt</p>
+                        <h3 id="metric-progress" class="text-3xl font-bold text-slate-800 mt-2">0</h3>
+                    </div>
+                    <div class="bg-white rounded-xl shadow-sm p-6 border border-slate-100 border-l-4 border-l-red-500">
+                        <p class="text-sm text-slate-500 font-medium">Chưa triển khai</p>
+                        <h3 id="metric-pending" class="text-3xl font-bold text-slate-800 mt-2">0</h3>
+                    </div>
+                </div>
+
+                <!-- Charts -->
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                    <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-100">
+                        <h4 class="text-lg font-semibold text-slate-700 mb-4">Tỷ lệ Trạng thái</h4>
+                        <div class="h-64 flex justify-center">
+                            <canvas id="pieChart"></canvas>
+                        </div>
+                    </div>
+                    <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-100">
+                        <h4 class="text-lg font-semibold text-slate-700 mb-4">Tiến độ theo Quận/Huyện</h4>
+                        <div class="h-64">
+                            <canvas id="barChart"></canvas>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Data Table -->
+                <div class="bg-white rounded-xl shadow-sm border border-slate-100 overflow-hidden">
+                    <div class="px-6 py-4 border-b border-slate-100 bg-slate-50 flex justify-between items-center">
+                        <h4 class="text-lg font-semibold text-slate-700">Danh sách chi tiết</h4>
+                        <input type="text" id="search-table" placeholder="Tìm kiếm Phường/Xã..." class="text-sm border-slate-300 rounded-md border px-3 py-1.5 focus:outline-none focus:border-blue-500">
+                    </div>
+                    <div class="overflow-x-auto max-h-[400px]">
+                        <table class="w-full text-left text-sm text-slate-600">
+                            <thead class="bg-slate-50 text-slate-700 sticky top-0 shadow-sm">
+                                <tr>
+                                    <th class="px-6 py-3 font-semibold">Mã Điểm</th>
+                                    <th class="px-6 py-3 font-semibold">Phường/Xã</th>
+                                    <th class="px-6 py-3 font-semibold">Quận/Huyện</th>
+                                    <th class="px-6 py-3 font-semibold">Trạng thái</th>
+                                    <th class="px-6 py-3 font-semibold">Tiến độ</th>
+                                    <th class="px-6 py-3 font-semibold">Kỹ thuật viên</th>
+                                </tr>
+                            </thead>
+                            <tbody id="table-body" class="divide-y divide-slate-100">
+                                <!-- JS will populate this -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- MODULE 2: MAP -->
+            <div id="map-container" class="tab-content h-[calc(100vh-140px)]">
+                <div class="bg-white rounded-xl shadow-sm p-2 border border-slate-100 h-full flex flex-col">
+                    <div class="p-4 flex gap-4 items-center border-b border-slate-100 mb-2">
+                        <span class="text-sm font-semibold text-slate-600">Chú giải:</span>
+                        <span class="flex items-center gap-1 text-sm"><span class="w-3 h-3 rounded-full bg-green-500"></span> Hoàn thành</span>
+                        <span class="flex items-center gap-1 text-sm"><span class="w-3 h-3 rounded-full bg-yellow-500"></span> Đang lắp</span>
+                        <span class="flex items-center gap-1 text-sm"><span class="w-3 h-3 rounded-full bg-red-500"></span> Chưa triển khai</span>
+                    </div>
+                    <div id="leaflet-map" class="flex-1 rounded-lg z-0"></div>
+                </div>
+            </div>
+
+            <!-- MODULE 3: FORM -->
+            <div id="form" class="tab-content">
+                <div class="max-w-3xl mx-auto bg-white rounded-xl shadow-sm border border-slate-100 p-8">
+                    <h3 class="text-xl font-bold text-slate-800 mb-2">Cập nhật thông tin hiện trường</h3>
+                    <p class="text-sm text-slate-500 mb-6">Kỹ thuật viên điền thông tin và hình ảnh sau khi thi công.</p>
+                    
+                    <form id="update-form" class="space-y-6" onsubmit="handleFormSubmit(event)">
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                            <div>
+                                <label class="block text-sm font-medium text-slate-700 mb-1">Chọn Phường/Xã</label>
+                                <select id="form-site" class="w-full border border-slate-300 rounded-lg px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white" required>
+                                    <option value="">-- Chọn một điểm --</option>
+                                    <!-- JS populates this -->
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-slate-700 mb-1">Cập nhật Trạng thái</label>
+                                <select class="w-full border border-slate-300 rounded-lg px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white" required>
+                                    <option value="Đang lắp đặt">Đang lắp đặt</option>
+                                    <option value="Đã hoàn thành">Đã hoàn thành</option>
+                                    <option value="Sự cố kỹ thuật">Sự cố kỹ thuật</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-slate-700 mb-1">Serial Number FortiGate</label>
+                                <input type="text" placeholder="Ví dụ: FG60F-BM..." class="w-full border border-slate-300 rounded-lg px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-blue-500" required>
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-slate-700 mb-1">Họ tên Kỹ thuật viên</label>
+                                <input type="text" placeholder="Nhập tên của bạn" class="w-full border border-slate-300 rounded-lg px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-blue-500" required>
+                            </div>
+                        </div>
+
+                        <div>
+                            <label class="block text-sm font-medium text-slate-700 mb-1">Tải ảnh nghiệm thu tủ Rack</label>
+                            <div class="mt-1 flex justify-center px-6 pt-5 pb-6 border-2 border-gray-300 border-dashed rounded-lg bg-slate-50 hover:bg-slate-100 transition">
+                                <div class="space-y-1 text-center">
+                                    <i class="fa-solid fa-cloud-arrow-up text-4xl text-slate-400"></i>
+                                    <div class="flex text-sm text-gray-600 justify-center mt-2">
+                                        <label for="file-upload" class="relative cursor-pointer bg-white rounded-md font-medium text-blue-600 hover:text-blue-500 focus-within:outline-none">
+                                            <span>Tải tệp lên</span>
+                                            <input id="file-upload" name="file-upload" type="file" class="sr-only">
+                                        </label>
+                                        <p class="pl-1">hoặc kéo thả vào đây</p>
+                                    </div>
+                                    <p class="text-xs text-gray-500">PNG, JPG tối đa 5MB</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div>
+                            <label class="block text-sm font-medium text-slate-700 mb-1">Ghi chú / Vướng mắc</label>
+                            <textarea rows="3" class="w-full border border-slate-300 rounded-lg px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="Nhập ghi chú nếu có..."></textarea>
+                        </div>
+
+                        <div class="flex justify-end pt-2">
+                            <button type="submit" class="bg-blue-600 hover:bg-blue-700 text-white font-medium py-2.5 px-6 rounded-lg shadow-sm transition-colors">
+                                <i class="fa-solid fa-paper-plane mr-2"></i> Gửi Báo Cáo
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+
+            <!-- MODULE 4: INVENTORY -->
+            <div id="inventory" class="tab-content">
+                <div class="bg-white rounded-xl shadow-sm border border-slate-100 p-8">
+                    <h3 class="text-xl font-bold text-slate-800 mb-6">Tra cứu Thiết bị & Serial Number</h3>
+                    
+                    <div class="flex gap-4 mb-8">
+                        <div class="flex-1 relative">
+                            <i class="fa-solid fa-magnifying-glass absolute left-4 top-3.5 text-slate-400"></i>
+                            <input type="text" id="inv-search" oninput="searchInventory()" placeholder="Nhập Serial Number hoặc Mã điểm để tìm..." class="w-full border border-slate-300 rounded-lg pl-12 pr-4 py-3 focus:outline-none focus:ring-2 focus:ring-blue-500 bg-slate-50">
+                        </div>
+                        <button class="bg-slate-800 text-white px-6 py-3 rounded-lg hover:bg-slate-700 transition font-medium">Tìm kiếm</button>
+                    </div>
+
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left text-sm text-slate-600 border border-slate-200 rounded-lg">
+                            <thead class="bg-slate-100 text-slate-700">
+                                <tr>
+                                    <th class="px-6 py-3 font-semibold">Mã Điểm</th>
+                                    <th class="px-6 py-3 font-semibold">Tên Phường/Xã</th>
+                                    <th class="px-6 py-3 font-semibold">Serial FortiGate</th>
+                                    <th class="px-6 py-3 font-semibold">Serial Switch</th>
+                                    <th class="px-6 py-3 font-semibold">Trạng thái</th>
+                                </tr>
+                            </thead>
+                            <tbody id="inv-table-body" class="divide-y divide-slate-100">
+                                <!-- JS will populate this -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </main>
+
+    <!-- Custom Alert / Toast -->
+    <div id="toast" class="flex items-center gap-3 shadow-xl">
+        <i class="fa-solid fa-circle-check text-green-400 text-xl"></i>
+        <span id="toast-msg">Thành công!</span>
+    </div>
+
+    <!-- Scripts -->
+    <script>
+        // --- 1. Sinh Dữ liệu Giả lập (Mock Data) ---
+        const districts = ["Quận 1", "Quận 3", "Quận 5", "Quận 7", "Quận 10", "TP. Thủ Đức", "Huyện Bình Chánh", "Huyện Cần Giờ"];
+        const statuses = ["Đã hoàn thành", "Đang lắp đặt", "Chưa triển khai"];
+        const techs = ["Nguyễn Văn An", "Trần Minh Tâm", "Lê Thu Hà", "Phạm Quốc Bảo"];
+        
+        let mockData = [];
+        let statusCounts = { "Đã hoàn thành": 0, "Đang lắp đặt": 0, "Chưa triển khai": 0 };
+        let districtProgress = {};
+
+        // Tạo 167 điểm ngẫu nhiên quanh TP.HCM
+        for (let i = 1; i <= 167; i++) {
+            let stat = statuses[Math.floor(Math.random() * statuses.length)];
+            // Điều chỉnh tỷ lệ ngẫu nhiên cho chân thực hơn
+            if(Math.random() < 0.5) stat = "Đã hoàn thành"; 
+            else if(Math.random() < 0.7) stat = "Đang lắp đặt";
+            else stat = "Chưa triển khai";
+
+            let dist = districts[Math.floor(Math.random() * districts.length)];
+            let progress = stat === "Đã hoàn thành" ? 100 : (stat === "Đang lắp đặt" ? Math.floor(Math.random() * 60) + 20 : 0);
+            
+            statusCounts[stat]++;
+            
+            if(!districtProgress[dist]) districtProgress[dist] = { sum: 0, count: 0 };
+            districtProgress[dist].sum += progress;
+            districtProgress[dist].count++;
+
+            mockData.push({
+                id: `SITE-${i.toString().padStart(3, '0')}`,
+                name: `Phường ${i}`,
+                district: dist,
+                status: stat,
+                progress: progress,
+                tech: techs[Math.floor(Math.random() * techs.length)],
+                sn_gate: `FG60F-BM${Math.floor(10000 + Math.random() * 90000)}`,
+                sn_switch: `FS124-SW${Math.floor(10000 + Math.random() * 90000)}`,
+                lat: 10.762622 + (Math.random() - 0.5) * 0.3, // Quanh HCM
+                lng: 106.660172 + (Math.random() - 0.5) * 0.3
+            });
+        }
+
+        // --- 2. Xử lý Giao diện Dashboard ---
+        function initDashboard() {
+            // Cập nhật Metrics
+            document.getElementById('metric-done').innerText = statusCounts["Đã hoàn thành"];
+            document.getElementById('metric-percent').innerText = Math.round((statusCounts["Đã hoàn thành"] / 167) * 100) + "%";
+            document.getElementById('metric-progress').innerText = statusCounts["Đang lắp đặt"];
+            document.getElementById('metric-pending').innerText = statusCounts["Chưa triển khai"];
+
+            // Render Bảng Dashboard & Form Select
+            const tbody = document.getElementById('table-body');
+            const invBody = document.getElementById('inv-table-body');
+            const formSelect = document.getElementById('form-site');
+            
+            mockData.forEach(item => {
+                let badgeClass = item.status === "Đã hoàn thành" ? "bg-green-100 text-green-700" : 
+                                 (item.status === "Đang lắp đặt" ? "bg-yellow-100 text-yellow-700" : "bg-red-100 text-red-700");
+                
+                let row = `
+                    <tr class="hover:bg-slate-50 transition">
+                        <td class="px-6 py-4 font-medium">${item.id}</td>
+                        <td class="px-6 py-4">${item.name}</td>
+                        <td class="px-6 py-4">${item.district}</td>
+                        <td class="px-6 py-4"><span class="px-2 py-1 text-xs rounded-full font-medium ${badgeClass}">${item.status}</span></td>
+                        <td class="px-6 py-4">
+                            <div class="flex items-center gap-2">
+                                <div class="w-full bg-slate-200 rounded-full h-2 max-w-[80px]">
+                                    <div class="bg-blue-600 h-2 rounded-full" style="width: ${item.progress}%"></div>
+                                </div>
+                                <span class="text-xs">${item.progress}%</span>
+                            </div>
+                        </td>
+                        <td class="px-6 py-4 text-sm">${item.tech}</td>
+                    </tr>
+                `;
+                tbody.innerHTML += row;
+
+                // Inventory Table
+                let invRow = `
+                    <tr class="hover:bg-slate-50 transition inv-row">
+                        <td class="px-6 py-4 font-medium">${item.id}</td>
+                        <td class="px-6 py-4">${item.name}</td>
+                        <td class="px-6 py-4 font-mono text-sm">${item.sn_gate}</td>
+                        <td class="px-6 py-4 font-mono text-sm">${item.sn_switch}</td>
+                        <td class="px-6 py-4"><span class="px-2 py-1 text-xs rounded-full font-medium ${badgeClass}">${item.status}</span></td>
+                    </tr>
+                `;
+                invBody.innerHTML += invRow;
+
+                // Form select options
+                formSelect.innerHTML += `<option value="${item.id}">${item.id} - ${item.name} (${item.district})</option>`;
+            });
+
+            initCharts();
+        }
+
+        function initCharts() {
+            // Pie Chart
+            const ctxPie = document.getElementById('pieChart').getContext('2d');
+            new Chart(ctxPie, {
+                type: 'doughnut',
+                data: {
+                    labels: ['Đã hoàn thành', 'Đang lắp đặt', 'Chưa triển khai'],
+                    datasets: [{
+                        data: [statusCounts["Đã hoàn thành"], statusCounts["Đang lắp đặt"], statusCounts["Chưa triển khai"]],
+                        backgroundColor: ['#2ecc71', '#f1c40f', '#e74c3c'],
+                        borderWidth: 0
+                    }]
+                },
+                options: { responsive: true, maintainAspectRatio: false, cutout: '65%' }
+            });
+
+            // Bar Chart
+            let distLabels = [];
+            let distData = [];
+            for (let d in districtProgress) {
+                distLabels.push(d);
+                distData.push(Math.round(districtProgress[d].sum / districtProgress[d].count));
+            }
+
+            const ctxBar = document.getElementById('barChart').getContext('2d');
+            new Chart(ctxBar, {
+                type: 'bar',
+                data: {
+                    labels: distLabels,
+                    datasets: [{
+                        label: 'Tiến độ trung bình (%)',
+                        data: distData,
+                        backgroundColor: '#3498db',
+                        borderRadius: 4
+                    }]
+                },
+                options: { 
+                    indexAxis: 'y',
+                    responsive: true, 
+                    maintainAspectRatio: false,
+                    scales: { x: { beginAtZero: true, max: 100 } }
+                }
+            });
+        }
+
+        // --- 3. Cấu hình Bản đồ (Leaflet) ---
+        let map;
+        function initMap() {
+            // Khởi tạo bản đồ tại tọa độ trung tâm HCM
+            map = L.map('leaflet-map').setView([10.762622, 106.660172], 11);
+            
+            L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+                attribution: '&copy; OpenStreetMap contributors &copy; CARTO'
+            }).addTo(map);
+
+            // Icon tùy chỉnh
+            const markerColors = {
+                "Đã hoàn thành": "green",
+                "Đang lắp đặt": "orange",
+                "Chưa triển khai": "red"
+            };
+
+            mockData.forEach(site => {
+                let color = markerColors[site.status];
+                // Sử dụng icon mặc định của leaflet nhưng chèn màu bằng filter (Cách nhanh cho demo)
+                // Một cách khác là dùng divIcon
+                let customIcon = L.divIcon({
+                    className: 'custom-div-icon',
+                    html: `<div style="background-color:${color}; width:14px; height:14px; border-radius:50%; border:2px solid white; box-shadow: 0 0 4px rgba(0,0,0,0.4);"></div>`,
+                    iconSize: [14, 14],
+                    iconAnchor: [7, 7]
+                });
+
+                L.marker([site.lat, site.lng], {icon: customIcon})
+                 .addTo(map)
+                 .bindPopup(`
+                    <div class="font-sans">
+                        <strong class="text-sm block mb-1">${site.name} (${site.district})</strong>
+                        <span class="text-xs block text-gray-600">Mã: ${site.id}</span>
+                        <span class="text-xs block text-gray-600">Trạng thái: <b>${site.status}</b></span>
+                        <span class="text-xs block text-gray-600">SN: ${site.sn_gate}</span>
+                    </div>
+                 `);
+            });
+        }
+
+        // --- 4. Logic điều hướng Menu & Form ---
+        function switchTab(tabId) {
+            // Ẩn tất cả tab
+            document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
+            // Reset style menu
+            const buttons = ['dashboard', 'map', 'form', 'inventory'];
+            buttons.forEach(id => {
+                const btn = document.getElementById('btn-' + id);
+                btn.className = "w-full flex items-center gap-3 px-4 py-3 rounded-lg text-left text-slate-300 hover:bg-slate-700 transition-colors";
+            });
+
+            // Hiển thị tab được chọn
+            document.getElementById(tabId).classList.add('active');
+            
+            // Đổi màu menu active
+            const activeBtn = document.getElementById('btn-' + tabId);
+            activeBtn.className = "w-full flex items-center gap-3 px-4 py-3 rounded-lg text-left bg-blue-600 text-white transition-colors";
+
+            // Thay đổi title
+            const titles = {
+                'dashboard': 'Báo cáo Tiến độ Tổng thể',
+                'map': 'Bản đồ Số hóa Vị trí',
+                'form': 'Nhập liệu Cập nhật Hiện trường',
+                'inventory': 'Quản lý Kho & Thiết bị'
+            };
+            document.getElementById('page-title').innerText = titles[tabId];
+
+            // Nếu mở map, cần gọi invalidateSize để leaflet render lại đúng kích thước
+            if (tabId === 'map') {
+                setTimeout(() => { map.invalidateSize(); }, 200);
+            }
+        }
+
+        function handleFormSubmit(e) {
+            e.preventDefault(); // Chặn reload trang
+            showToast("Đã ghi nhận dữ liệu cập nhật thành công!");
+            e.target.reset(); // Xóa form
+        }
+
+        function showToast(message) {
+            const toast = document.getElementById("toast");
+            document.getElementById("toast-msg").innerText = message;
+            toast.className = "flex items-center gap-3 shadow-xl show";
+            setTimeout(function(){ toast.className = toast.className.replace("show", ""); }, 3000);
+        }
+
+        function searchInventory() {
+            let input = document.getElementById('inv-search').value.toLowerCase();
+            let rows = document.querySelectorAll('.inv-row');
+            
+            rows.forEach(row => {
+                let text = row.innerText.toLowerCase();
+                row.style.display = text.includes(input) ? "" : "none";
+            });
+        }
+
+        // --- 5. Khởi chạy ---
+        window.onload = () => {
+            initDashboard();
+            initMap();
+            
+            // Cập nhật giờ
+            setInterval(() => {
+                let now = new Date();
+                document.getElementById('current-time').innerText = "Cập nhật: " + now.toLocaleTimeString() + " " + now.toLocaleDateString();
+            }, 1000);
+        };
+    </script>
+</body>
+</html>
